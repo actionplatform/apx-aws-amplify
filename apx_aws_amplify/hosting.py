@@ -23,6 +23,7 @@ class App:
     id: str
     name: str
     domain: str
+    arn: str = ""
 
 
 @dataclass(frozen=True)
@@ -30,14 +31,14 @@ class Branch:
     name: str
     display: str
     description: str
+    arn: str = ""
 
     @property
     def versions(self) -> list[str]:
-        """The versions deployed here, newest first, as the target records them."""
-        if not self.description.startswith(HISTORY):
-            return []
+        """The versions deployed here, newest first, as the target records them after the branch's own line."""
+        _, found, versions = self.description.partition(HISTORY)
 
-        return self.description[len(HISTORY) :].split()
+        return versions.split() if found else []
 
 
 def missing(e: DeployError) -> bool:
@@ -70,13 +71,25 @@ class Hosting:
             if not token:
                 return None
 
-    def create_app(self, name: str, tags: dict[str, str]) -> App:
+    def create_app(self, name: str, tags: dict[str, str], description: str) -> App:
         args = ["create-app", "--name", name, "--platform", "WEB"]
 
         if tags:
             args += ["--tags", json.dumps(tags)]
 
+        if description:
+            args += ["--description", description]
+
         return app_of(self.aws(*args).get("app") or {})
+
+    def label(self, arn: str, tags: dict[str, str]) -> None:
+        """`tags` set on the app or branch at `arn`, as they are at this deploy."""
+        if arn and tags:
+            self.aws("tag-resource", "--resource-arn", arn, "--tags", json.dumps(tags))
+
+    def describe_app(self, app: App, description: str) -> None:
+        if description:
+            self.aws("update-app", "--app-id", app.id, "--description", description)
 
     def branch(self, app: App, name: str) -> Branch | None:
         try:
@@ -107,8 +120,10 @@ class Hosting:
 
         return branch_of(self.aws(*args).get("branch") or {})
 
-    def record(self, app: App, branch: Branch, version: str) -> None:
+    def record(self, app: App, branch: Branch, version: str, line: str) -> None:
+        """The branch's description: its own `line`, then the versions deployed here, newest first."""
         kept = [version, *[v for v in branch.versions if v != version]][:KEPT]
+        history = f"{HISTORY} {' '.join(kept)}"
         self.aws(
             "update-branch",
             "--app-id",
@@ -116,7 +131,7 @@ class Hosting:
             "--branch-name",
             branch.name,
             "--description",
-            f"{HISTORY} {' '.join(kept)}",
+            f"{line}\n{history}" if line else history,
         )
 
     def jobs(self, app: App, branch: str) -> list[dict]:
@@ -208,7 +223,10 @@ def app_of(row: dict) -> App:
         raise DeployError(f"Amplify answered no app: {row}")
 
     return App(
-        id=row["appId"], name=row.get("name", ""), domain=row.get("defaultDomain", "")
+        id=row["appId"],
+        name=row.get("name", ""),
+        domain=row.get("defaultDomain", ""),
+        arn=row.get("appArn", ""),
     )
 
 
@@ -219,6 +237,7 @@ def branch_of(row: dict) -> Branch:
         name=name,
         display=row.get("displayName") or name,
         description=row.get("description") or "",
+        arn=row.get("branchArn", ""),
     )
 
 

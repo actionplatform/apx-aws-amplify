@@ -129,19 +129,25 @@ class AmplifyTarget(DeployTarget):
         return checks
 
     def destination(self, spec: Spec, hosting: Hosting) -> tuple[App, Branch]:
-        """The app and the scope's branch, created on the first deploy."""
+        """The app and the scope's branch, created on the first deploy and labelled again on every one."""
         name = spec.app_name
         app = hosting.find_app(name)
+        description = spec.labels.description if spec.tags else ""
 
         if app is None:
             emit(f"aws/amplify: creating the Amplify app {name}")
-            app = hosting.create_app(name, spec.tags)
+            app = hosting.create_app(name, spec.tags, description)
+        else:
+            hosting.label(app.arn, spec.tags)
+            hosting.describe_app(app, description)
 
         branch = hosting.branch(app, spec.branch)
 
         if branch is None:
             emit(f"aws/amplify: creating the branch {spec.branch} on {app.id}")
             branch = hosting.create_branch(app, spec.branch, spec.stage, spec.tags)
+        else:
+            hosting.label(branch.arn, spec.tags)
 
         return app, branch
 
@@ -195,7 +201,9 @@ class AmplifyTarget(DeployTarget):
                     error=unhealthy,
                 )
 
-        hosting.record(app, branch, version)
+        hosting.record(
+            app, branch, version, spec.labels.description if spec.tags else ""
+        )
 
         return DeployResult(
             ok=True, target=self.name, version=version, url=url, verified=True

@@ -1,5 +1,6 @@
 """The target drives `aws amplify` through a fake `aws`; the build runs for real in a temporary repository."""
 
+import base64
 import json
 import subprocess
 import unittest
@@ -33,7 +34,20 @@ frontend:
       - '**/*'
 """
 ROLE = "arn:aws:iam::123456789012:role/action-platform/ActionPlatformDeploy"
-PREFIX = "ap-acme-shop-web"
+PREFIX = "ap-acme-web"
+APP = "ap-acme-web-test"
+LEGACY = "ap-acme-shop-web"
+LINE = "web (shop) · test · managed by Action Platform"
+TAGS = {
+    "Name": APP,
+    "action-platform:managed-by": "action-platform",
+    "action-platform:release": "1.0.0",
+    "action-platform:scope": "test",
+    "action-platform:organization": "acme",
+    "action-platform:project": "shop",
+    "action-platform:app": "web",
+    "action-platform:prefix": PREFIX,
+}
 CREDS = {
     "Credentials": {
         "AccessKeyId": "AK",
@@ -43,13 +57,27 @@ CREDS = {
 }
 
 
+def token(prefix: str) -> str:
+    body = {
+        "https://aws.amazon.com/tags": {
+            "principal_tags": {"action-platform:prefix": [prefix]}
+        }
+    }
+    encoded = base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
+
+    return f"e30.{encoded}.sig"
+
+
 class FakeAmplify:
-    def __init__(self, job_status="SUCCEED", app=False, branch=False, versions=""):
+    def __init__(
+        self, job_status="SUCCEED", app=False, branch=False, versions="", name=APP
+    ):
         self.calls: list[list[str]] = []
         self.job_status = job_status
         self.app = app
         self.branch = branch
         self.versions = versions
+        self.name = name
 
     def __call__(self, args, cwd=None, env=None):
         args = [a for a in args[1:] if a not in ("--output", "json")]
@@ -58,11 +86,17 @@ class FakeAmplify:
 
     def answer(self, args):
         key = " ".join(args[:2])
-        app = {"appId": "d123", "name": PREFIX, "defaultDomain": "d123.amplifyapp.com"}
+        app = {
+            "appId": "d123",
+            "name": self.name,
+            "defaultDomain": "d123.amplifyapp.com",
+            "appArn": "arn:aws:amplify:us-east-1:1:apps/d123",
+        }
         branch = {
             "branchName": "test",
             "displayName": "test",
             "description": self.versions,
+            "branchArn": "arn:aws:amplify:us-east-1:1:apps/d123/branches/test",
         }
 
         if key == "sts assume-role-with-web-identity":
@@ -141,7 +175,7 @@ class Base(unittest.TestCase):
     def run_with(self, fake):
         return mock.patch.object(shell, "run", fake)
 
-    def ctx(self, stage="test", version="1.0.0", **env):
+    def ctx(self, stage="test", version="1.0.0", tagged="", **env):
         return Context(
             repo_root=self.root,
             next_version=version,
@@ -152,7 +186,7 @@ class Base(unittest.TestCase):
                 "AP_APP": "acme/shop/web",
                 **env,
             },
-            identity=lambda audience: "token",
+            identity=lambda audience: token(tagged) if tagged else "token",
         )
 
     def zipped(self):
@@ -171,15 +205,71 @@ class DeployTest(Base):
         self.assertTrue(result.ok, result.error)
         self.assertEqual(result.url, "https://test.d123.amplifyapp.com")
         create_app = fake.of("amplify create-app")[0]
-        self.assertIn(PREFIX, create_app)
-        self.assertIn(json.dumps({"action-platform:prefix": PREFIX}), create_app)
-        self.assertIn("DEVELOPMENT", fake.of("amplify create-branch")[0])
+        self.assertEqual(create_app[create_app.index("--name") + 1], APP)
+        self.assertEqual(json.loads(create_app[create_app.index("--tags") + 1]), TAGS)
+        self.assertEqual(create_app[create_app.index("--description") + 1], LINE)
+        create_branch = fake.of("amplify create-branch")[0]
+        self.assertIn("DEVELOPMENT", create_branch)
+        self.assertEqual(
+            json.loads(create_branch[create_branch.index("--tags") + 1]), TAGS
+        )
         self.assertEqual(self.zipped(), ["index.html"])
         self.assertTrue(fake.of("amplify start-deployment"))
-        self.assertIn(
-            "action-platform versions: 1.0.0", fake.of("amplify update-branch")[0]
+        update = fake.of("amplify update-branch")[0]
+        self.assertEqual(
+            update[update.index("--description") + 1],
+            f"{LINE}\naction-platform versions: 1.0.0",
         )
+        self.assertFalse(fake.of("amplify tag-resource"))
         self.assertIn(ROLE, fake.of("sts assume-role-with-web-identity")[0])
+
+    def test_every_deploy_labels_the_app_and_branch_again(self):
+        fake = FakeAmplify(
+            app=True, branch=True, versions=f"{LINE}\naction-platform versions: 0.9.0"
+        )
+
+        with self.run_with(fake):
+            AmplifyTarget().deploy(
+                self.ctx(AP_REPOSITORY="https://github.com/acme/web")
+            )
+
+        tagged = {
+            c[c.index("--resource-arn") + 1]: c for c in fake.of("amplify tag-resource")
+        }
+        self.assertEqual(
+            set(tagged),
+            {
+                "arn:aws:amplify:us-east-1:1:apps/d123",
+                "arn:aws:amplify:us-east-1:1:apps/d123/branches/test",
+            },
+        )
+
+        for call in tagged.values():
+            self.assertEqual(
+                json.loads(call[call.index("--tags") + 1]),
+                {**TAGS, "action-platform:repository": "https://github.com/acme/web"},
+            )
+
+        app = fake.of("amplify update-app")[0]
+        self.assertEqual(app[app.index("--description") + 1], LINE)
+        update = fake.of("amplify update-branch")[0]
+        self.assertEqual(
+            update[update.index("--description") + 1],
+            f"{LINE}\naction-platform versions: 1.0.0 0.9.0",
+        )
+
+    def test_an_app_made_before_keeps_its_name(self):
+        fake = FakeAmplify(app=True, branch=True, name=LEGACY)
+
+        with self.run_with(fake):
+            result = AmplifyTarget().deploy(self.ctx(tagged=LEGACY))
+
+        self.assertTrue(result.ok, result.error)
+        self.assertFalse(fake.of("amplify create-app"))
+        tagged = fake.of("amplify tag-resource")[0]
+        tags = json.loads(tagged[tagged.index("--tags") + 1])
+        self.assertEqual(tags["Name"], LEGACY)
+        self.assertEqual(tags["action-platform:prefix"], LEGACY)
 
     def test_a_failed_job_is_a_failed_deploy_with_the_step_reason(self):
         fake = FakeAmplify(job_status="FAILED", app=True, branch=True)
@@ -247,8 +337,10 @@ class RollbackTest(Base):
             AmplifyTarget().rollback(self.ctx(version="1.0.0"))
 
         self.assertEqual(self.zipped(), ["index.html"])
-        self.assertIn(
-            "action-platform versions: 0.9.0 1.0.0", fake.of("amplify update-branch")[0]
+        update = fake.of("amplify update-branch")[0]
+        self.assertEqual(
+            update[update.index("--description") + 1],
+            f"{LINE}\naction-platform versions: 0.9.0 1.0.0",
         )
 
     def test_nothing_recorded_before_refuses(self):
@@ -350,8 +442,18 @@ class SpecTest(unittest.TestCase):
         spec = Spec.of(ctx, Options())
 
         self.assertEqual(spec.connected.role.split(":")[4], "111111111111")
-        self.assertEqual(spec.app_name, PREFIX)
+        self.assertEqual(spec.app_name, "ap-acme-web-prod")
         self.assertEqual(spec.stage, "PRODUCTION")
+
+    def test_a_name_over_the_amplify_limit_is_refused(self):
+        ctx = Context(
+            repo_root=Path("."),
+            stage="s" * 250,
+            env={"AP_AWS_LAMBDA_ROLE_ARN": "222222222222", "AP_APP": "acme/shop/web"},
+        )
+
+        with self.assertRaisesRegex(DeployError, "Amplify app name limit of 255"):
+            Spec.of(ctx, Options()).app_name
 
     def test_without_a_connection_the_name_comes_from_deploy(self):
         with mock.patch.dict("os.environ", {}, clear=True):

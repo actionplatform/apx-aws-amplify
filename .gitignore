@@ -1,0 +1,7 @@
+__pycache__/
+*.egg-info/
+dist/
+.venv/
+.DS_Store
+.aws-sam/
+build/

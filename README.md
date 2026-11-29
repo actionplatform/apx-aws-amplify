@@ -25,7 +25,7 @@ The platform builds the release itself and publishes it as an Amplify manual dep
 | package | the files under `artifacts.baseDirectory` that match `artifacts.files` are zipped |
 | publish | `CreateDeployment`, the zip uploaded to the url Amplify returns, `StartDeployment` |
 | verify | the job is followed until it is `SUCCEED`, then `https://<scope>.<app id>.amplifyapp.com` + `health` has to answer 2xx (retried for a minute) |
-| record | the branch's description keeps the last 10 versions deployed there, newest first; rollback reads it |
+| record | the branch's description is its own line, then the last 10 versions deployed there, newest first; rollback reads them |
 
 ## Install
 
@@ -41,7 +41,7 @@ It depends on [apx-aws-lambda](https://github.com/actionplatform/apx-aws-lambda)
 
 The account is the one the apx-aws-lambda connect stack connects: Connect → Deploy → AWS Amplify → Configure → **Connect AWS** runs the same command, and **AWS account ID** takes the same 12 digits. An organization that already connected AWS Lambda pastes the same ID; the target also falls back to the AWS Lambda connection when the AWS Amplify one is empty.
 
-The connect stack must be `TemplateVersion` 3 or later (apx-aws-lambda 1.8.0): that version lets the deploy role create Amplify apps and branches tagged with the app's `action-platform:prefix` and run their deployments. An older stack fails the `aws.permissions` check; run **Connect AWS** again to update it.
+The connect stack must be `TemplateVersion` 3 or later (apx-aws-lambda 1.8.0): that version lets the deploy role create Amplify apps and branches tagged with the app's `action-platform:prefix` and run their deployments. An older stack fails the `aws.permissions` check; run **Connect AWS** again to update it. `TemplateVersion` 4 (apx-aws-lambda 1.11.0) lets a deploy retag only the apps and branches that already carry its prefix.
 
 Credentials, in order:
 
@@ -80,8 +80,9 @@ target = "aws/amplify"
 
 A deploy of release `v1.2.0` to scope `test` of `acme/shop/web` on a connected account:
 
-- Amplify app `ap-acme-shop-web` (platform `WEB`, tag `action-platform:prefix=ap-acme-shop-web`), created on the first deploy.
-- Branch `test` (stage `DEVELOPMENT`; `PRODUCTION` for scope `prod`), created on the first deploy to that scope, tagged the same.
+- Amplify app `ap-acme-web-test` (platform `WEB`): `ap-<org>-<app>-<scope>`, every slug whole and the project left out, created on the first deploy. A name over the Amplify app name limit (255) is refused. An app made before keeps its name, `ap-acme-shop-web`: for it the platform signs the old prefix, and the target takes the name from that tag.
+- Branch `test` (stage `DEVELOPMENT`; `PRODUCTION` for scope `prod`), created on the first deploy to that scope.
+- Tags on the app and the branch, set on creation and again on every deploy: `Name`, `action-platform:organization`, `:project`, `:app`, `:scope`, `:release` (the version deployed), `:repository`, `:managed-by=action-platform` and `:prefix` (`ap-acme-web`, the session tag the deploy role scopes Amplify by). Description `web (shop) · test · managed by Action Platform` on the app, and as the first line of the branch's.
 - The build, the zip and the manual deployment above. The deploy fails when a job is already running on the branch, when the job ends `FAILED` or `CANCELLED` (the failed step's reason is the error), or when the url does not answer.
 - Result url: `https://test.<app id>.amplifyapp.com`.
 
@@ -108,7 +109,7 @@ A deploy of release `v1.2.0` to scope `test` of `acme/shop/web` on a connected a
 |---|---|---|
 | `region` | `AWS_REGION`, else `us-east-1` | |
 | `role_arn` | | a role of your own instead of the connected account |
-| `name` | the app's prefix | the Amplify app's name without a connected account |
+| `name` | `ap-<org>-<app>-<scope>` | the Amplify app's name without a connected account |
 | `buildspec` | `amplify.yml` | |
 | `health` | `/` | path asked after the deploy; empty skips it |
 | `session_name` | `action-platform` | |

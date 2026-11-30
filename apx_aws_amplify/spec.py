@@ -73,7 +73,7 @@ class Spec:
 
     @property
     def app_name(self) -> str:
-        """The Amplify app: `ap-<org>-<app>-<scope>` in a connected account, or the app's old prefix an app made before keeps, else `name`."""
+        """The Amplify app: `ap-<org>--<app>--<scope>` in a connected account, or the app's old prefix an app made before keeps, else `name`."""
         if self.connected:
             naming = self.connected.naming
 

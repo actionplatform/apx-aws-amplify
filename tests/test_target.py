@@ -34,8 +34,8 @@ frontend:
       - '**/*'
 """
 ROLE = "arn:aws:iam::123456789012:role/action-platform/ActionPlatformDeploy"
-PREFIX = "ap-acme-web"
-APP = "ap-acme-web-test"
+PREFIX = "ap-acme--web-"
+APP = "ap-acme--web--test"
 LEGACY = "ap-acme-shop-web"
 LINE = "web (shop) · test · managed by Action Platform"
 TAGS = {
@@ -516,7 +516,7 @@ class SpecTest(unittest.TestCase):
         spec = Spec.of(ctx, Options())
 
         self.assertEqual(spec.connected.role.split(":")[4], "111111111111")
-        self.assertEqual(spec.app_name, "ap-acme-web-prod")
+        self.assertEqual(spec.app_name, "ap-acme--web--prod")
         self.assertEqual(spec.stage, "PRODUCTION")
 
     def test_a_name_over_the_amplify_limit_is_refused(self):

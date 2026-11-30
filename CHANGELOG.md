@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.3.0 — 2026-11-30
+
+### Features
+- **diagnose:** report the custom domains deleting the scope's branch takes down (#15)
+
+### Bug Fixes
+- **diagnose:** leave the domains out when the account may not read them (#15)
+
 ## v1.2.0 — 2026-11-30
 
 ### Features

@@ -29,7 +29,14 @@ from apx_aws_amplify.checks import (
     StaticSiteCheck,
     ToolsCheck,
 )
-from apx_aws_amplify.hosting import App, Branch, Hosting, failure_of, url_of
+from apx_aws_amplify.hosting import (
+    App,
+    Branch,
+    Hosting,
+    failure_of,
+    hostnames,
+    url_of,
+)
 from apx_aws_amplify.runtimes import pin, runtimes_of
 from apx_aws_amplify.spec import DEFAULT_REGION, Options, Spec
 
@@ -260,6 +267,22 @@ class AmplifyTarget(DeployTarget):
 
         last = next(iter(hosting.jobs(app, branch.name)), {})
         status = last.get("status", "")
+        details = {
+            "app": app.id,
+            "branch": branch.name,
+            "job": str(last.get("jobId", "")),
+        }
+
+        try:
+            details["domains"] = ",".join(
+                hostnames(
+                    hosting.domains(app),
+                    branch.name,
+                    hosting.branches(app) == [branch.name],
+                )
+            )
+        except DeployError as e:
+            emit(f"aws/amplify: the domains of {app.id} are not readable: {e}")
 
         return Diagnosis(
             ok=status == "SUCCEED",
@@ -267,11 +290,7 @@ class AmplifyTarget(DeployTarget):
             status=status or "no deployment",
             version=next(iter(branch.versions), None),
             url=url_of(app, branch),
-            details={
-                "app": app.id,
-                "branch": branch.name,
-                "job": str(last.get("jobId", "")),
-            },
+            details=details,
         )
 
     def delete(self, ctx: Context) -> None:

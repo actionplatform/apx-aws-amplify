@@ -70,7 +70,14 @@ def token(prefix: str) -> str:
 
 class FakeAmplify:
     def __init__(
-        self, job_status="SUCCEED", app=False, branch=False, versions="", name=APP
+        self,
+        job_status="SUCCEED",
+        app=False,
+        branch=False,
+        versions="",
+        name=APP,
+        domains=(),
+        others=(),
     ):
         self.calls: list[list[str]] = []
         self.job_status = job_status
@@ -78,6 +85,8 @@ class FakeAmplify:
         self.branch = branch
         self.versions = versions
         self.name = name
+        self.domains = list(domains)
+        self.others = [{"branchName": b} for b in others]
 
     def __call__(self, args, cwd=None, env=None):
         args = [a for a in args[1:] if a not in ("--output", "json")]
@@ -136,7 +145,9 @@ class FakeAmplify:
                 }
             }
         if key == "amplify list-branches":
-            return {"branches": [branch] if self.branch else []}
+            return {"branches": ([branch] if self.branch else []) + self.others}
+        if key == "amplify list-domain-associations":
+            return {"domainAssociations": self.domains}
         if key == "iam simulate-principal-policy":
             return {
                 "EvaluationResults": [
@@ -355,6 +366,71 @@ class RollbackTest(Base):
     def test_the_tag_keeps_the_shape_of_the_release_tag(self):
         self.assertEqual(tag_of("web/v1.2.0", "1.1.0"), "web/v1.1.0")
         self.assertEqual(tag_of("", "1.1.0"), "v1.1.0")
+
+
+SHOP = {
+    "domainName": "shop.example.com",
+    "subDomains": [
+        {"subDomainSetting": {"prefix": "", "branchName": "prod"}},
+        {"subDomainSetting": {"prefix": "test", "branchName": "test"}},
+    ],
+}
+DOCS = {
+    "domainName": "docs.example.com",
+    "subDomains": [{"subDomainSetting": {"prefix": "", "branchName": "prod"}}],
+}
+
+
+class DiagnoseTest(Base):
+    def diagnose(self, fake):
+        with self.run_with(fake):
+            return AmplifyTarget().diagnose(self.ctx(tagged=LEGACY))
+
+    def test_it_names_the_subdomains_routed_to_the_scope_branch(self):
+        fake = FakeAmplify(
+            app=True, branch=True, name=LEGACY, domains=[SHOP, DOCS], others=["prod"]
+        )
+
+        found = self.diagnose(fake)
+
+        self.assertEqual(found.details["domains"], "test.shop.example.com")
+        (listed,) = fake.of("amplify list-domain-associations")
+        self.assertEqual(listed[listed.index("--app-id") + 1], "d123")
+
+    def test_the_last_branch_takes_every_domain_of_the_app_down(self):
+        fake = FakeAmplify(app=True, branch=True, name=LEGACY, domains=[SHOP, DOCS])
+
+        found = self.diagnose(fake)
+
+        self.assertEqual(found.details["domains"], "shop.example.com,docs.example.com")
+
+    def test_a_branch_without_domains_reports_none(self):
+        fake = FakeAmplify(app=True, branch=True, name=LEGACY, others=["prod"])
+
+        self.assertEqual(self.diagnose(fake).details["domains"], "")
+
+    def test_domains_it_may_not_read_are_left_out_and_the_rest_reported(self):
+        fake = FakeAmplify(app=True, branch=True, name=LEGACY)
+        answer = fake.answer
+
+        def denied(args):
+            if args[:2] == ["amplify", "list-domain-associations"]:
+                raise DeployError("AccessDeniedException: ListDomainAssociations")
+
+            return answer(args)
+
+        fake.answer = denied
+
+        found = self.diagnose(fake)
+
+        self.assertEqual(found.details["app"], "d123")
+        self.assertNotIn("domains", found.details)
+
+    def test_a_missing_app_reports_no_domains(self):
+        found = self.diagnose(FakeAmplify(name=LEGACY))
+
+        self.assertEqual(found.status, "missing")
+        self.assertNotIn("domains", found.details)
 
 
 class ReadinessTest(Base):

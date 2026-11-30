@@ -209,6 +209,14 @@ class Hosting:
     def delete_app(self, app: App) -> None:
         self.aws("delete-app", "--app-id", app.id)
 
+    def domains(self, app: App) -> list[dict]:
+        return (
+            self.aws("list-domain-associations", "--app-id", app.id).get(
+                "domainAssociations"
+            )
+            or []
+        )
+
 
 def app_of(row: dict) -> App:
     if not row.get("appId"):
@@ -231,6 +239,25 @@ def branch_of(row: dict) -> Branch:
         description=row.get("description") or "",
         arn=row.get("branchArn", ""),
     )
+
+
+def hostnames(associations: list[dict], branch: str, last: bool) -> list[str]:
+    """The custom domains deleting `branch` takes down: the subdomains routed to it, or every domain of the app when it is the app's last branch."""
+    if last:
+        return [a["domainName"] for a in associations if a.get("domainName")]
+
+    found = []
+
+    for association in associations:
+        for sub in association.get("subDomains") or []:
+            setting = sub.get("subDomainSetting") or {}
+
+            if setting.get("branchName") == branch:
+                prefix = setting.get("prefix") or ""
+                domain = association.get("domainName", "")
+                found.append(f"{prefix}.{domain}" if prefix else domain)
+
+    return found
 
 
 def url_of(app: App, branch: Branch) -> str:

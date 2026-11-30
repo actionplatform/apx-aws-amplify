@@ -1,3 +1,16 @@
+# Changelog
+
+## v1.2.0 — 2026-11-30
+
+### Features
+- **runtimes:** list the Node versions aws/amplify builds with and pin amplify.yml's nvm use (#12)
+
+### Docs
+- **readme:** the runtime setting (#12)
+
+### Build
+- **deps:** require action-platform 0.62.0, the first with the language runtime (#12)
+
 ## v1.1.1 — 2026-11-30
 
 ### Fixes

@@ -41,6 +41,8 @@ from apx_aws_amplify.runtimes import pin, runtimes_of
 from apx_aws_amplify.spec import DEFAULT_REGION, Options, Spec
 
 AWS_HINT = "https://aws.amazon.com/cli/"
+DELETED = ("AWS::Amplify::Branch",)
+DELETED_WITH_THE_APP = ("AWS::Amplify::App", "AWS::Amplify::Branch")
 
 
 class AmplifyTarget(DeployTarget):
@@ -267,19 +269,17 @@ class AmplifyTarget(DeployTarget):
 
         last = next(iter(hosting.jobs(app, branch.name)), {})
         status = last.get("status", "")
+        alone = hosting.branches(app) == [branch.name]
         details = {
             "app": app.id,
             "branch": branch.name,
             "job": str(last.get("jobId", "")),
+            "resources": ",".join(DELETED_WITH_THE_APP if alone else DELETED),
         }
 
         try:
             details["domains"] = ",".join(
-                hostnames(
-                    hosting.domains(app),
-                    branch.name,
-                    hosting.branches(app) == [branch.name],
-                )
+                hostnames(hosting.domains(app), branch.name, alone)
             )
         except DeployError as e:
             emit(f"aws/amplify: the domains of {app.id} are not readable: {e}")

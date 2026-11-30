@@ -431,6 +431,22 @@ class DiagnoseTest(Base):
 
         self.assertEqual(found.status, "missing")
         self.assertNotIn("domains", found.details)
+        self.assertNotIn("resources", found.details)
+
+    def test_it_reports_the_branch_deleting_the_scope_removes(self):
+        fake = FakeAmplify(app=True, branch=True, name=LEGACY, others=["prod"])
+
+        self.assertEqual(
+            self.diagnose(fake).details["resources"], "AWS::Amplify::Branch"
+        )
+
+    def test_the_last_branch_takes_the_app_with_it(self):
+        fake = FakeAmplify(app=True, branch=True, name=LEGACY)
+
+        self.assertEqual(
+            self.diagnose(fake).details["resources"],
+            "AWS::Amplify::App,AWS::Amplify::Branch",
+        )
 
 
 class ReadinessTest(Base):

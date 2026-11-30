@@ -1,3 +1,12 @@
+## v1.1.0 — 2026-11-30
+
+### Features
+- **target:** a new scope's Amplify app is `ap-<org>-<app>-<scope>`, every slug whole and the project left out; a name over the Amplify app name limit (255) is refused. An app made before keeps its name: the prefix the platform's token carries decides, through apx-aws-lambda's shared `naming` (#4)
+- **labels:** the app and the branch carry `Name`, `action-platform:organization`, `:project`, `:app`, `:scope`, `:release`, `:repository`, `:managed-by` and `:prefix`, set on creation and again on every deploy; the description `<app> (<project>) · <scope> · managed by Action Platform` goes on the app and as the first line of the branch's, before the version history rollback reads (#4)
+
+### Build
+- requires apx-aws-lambda 1.11.0 (#4)
+
 ## v1.0.0 — 2026-11-29
 
 ### Features

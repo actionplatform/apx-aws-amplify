@@ -267,9 +267,22 @@ class AmplifyTarget(DeployTarget):
 
         last = next(iter(hosting.jobs(app, branch.name)), {})
         status = last.get("status", "")
-        domains = hostnames(
-            hosting.domains(app), branch.name, hosting.branches(app) == [branch.name]
-        )
+        details = {
+            "app": app.id,
+            "branch": branch.name,
+            "job": str(last.get("jobId", "")),
+        }
+
+        try:
+            details["domains"] = ",".join(
+                hostnames(
+                    hosting.domains(app),
+                    branch.name,
+                    hosting.branches(app) == [branch.name],
+                )
+            )
+        except DeployError as e:
+            emit(f"aws/amplify: the domains of {app.id} are not readable: {e}")
 
         return Diagnosis(
             ok=status == "SUCCEED",
@@ -277,12 +290,7 @@ class AmplifyTarget(DeployTarget):
             status=status or "no deployment",
             version=next(iter(branch.versions), None),
             url=url_of(app, branch),
-            details={
-                "app": app.id,
-                "branch": branch.name,
-                "job": str(last.get("jobId", "")),
-                "domains": ",".join(domains),
-            },
+            details=details,
         )
 
     def delete(self, ctx: Context) -> None:

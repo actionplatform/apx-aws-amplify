@@ -409,6 +409,23 @@ class DiagnoseTest(Base):
 
         self.assertEqual(self.diagnose(fake).details["domains"], "")
 
+    def test_domains_it_may_not_read_are_left_out_and_the_rest_reported(self):
+        fake = FakeAmplify(app=True, branch=True, name=LEGACY)
+        answer = fake.answer
+
+        def denied(args):
+            if args[:2] == ["amplify", "list-domain-associations"]:
+                raise DeployError("AccessDeniedException: ListDomainAssociations")
+
+            return answer(args)
+
+        fake.answer = denied
+
+        found = self.diagnose(fake)
+
+        self.assertEqual(found.details["app"], "d123")
+        self.assertNotIn("domains", found.details)
+
     def test_a_missing_app_reports_no_domains(self):
         found = self.diagnose(FakeAmplify(name=LEGACY))
 

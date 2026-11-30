@@ -1,3 +1,8 @@
+## v1.1.1 — 2026-11-30
+
+### Fixes
+- **target:** the scope's branch is found through `ListBranches` on the app, which carries the `action-platform:prefix` tag; `GetBranch` on a branch not yet made was denied by the deploy role instead of answering NotFound, so the first deploy to a new scope failed (#8)
+
 ## v1.1.0 — 2026-11-30
 
 ### Features

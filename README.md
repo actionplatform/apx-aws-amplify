@@ -85,9 +85,9 @@ target = "aws/amplify"
 
 A deploy of release `v1.2.0` to scope `test` of `acme/shop/web` on a connected account:
 
-- Amplify app `ap-acme-web-test` (platform `WEB`): `ap-<org>-<app>-<scope>`, every slug whole and the project left out, created on the first deploy. A name over the Amplify app name limit (255) is refused. An app made before keeps its name, `ap-acme-shop-web`: for it the platform signs the old prefix, and the target takes the name from that tag.
+- Amplify app `ap-acme--web--test` (platform `WEB`): `ap-<org>--<app>--<scope>`, every slug whole and the project left out, the `--` keeping one app's names from starting another's (apx-aws-lambda's naming), created on the first deploy. A name over the Amplify app name limit (255) is refused. An app made before keeps its name, `ap-acme-shop-web`: for it the platform signs the old prefix, and the target takes the name from that tag.
 - Branch `test` (stage `DEVELOPMENT`; `PRODUCTION` for scope `prod`), created on the first deploy to that scope.
-- Tags on the app and the branch, set on creation and again on every deploy: `Name`, `action-platform:organization`, `:project`, `:app`, `:scope`, `:release` (the version deployed), `:repository`, `:managed-by=action-platform` and `:prefix` (`ap-acme-web`, the session tag the deploy role scopes Amplify by). Description `web (shop) · test · managed by Action Platform` on the app, and as the first line of the branch's.
+- Tags on the app and the branch, set on creation and again on every deploy: `Name`, `action-platform:organization`, `:project`, `:app`, `:scope`, `:release` (the version deployed), `:repository`, `:managed-by=action-platform` and `:prefix` (`ap-acme--web-`, the session tag the deploy role scopes Amplify by). Description `web (shop) · test · managed by Action Platform` on the app, and as the first line of the branch's.
 - The build, the zip and the manual deployment above. The deploy fails when a job is already running on the branch, when the job ends `FAILED` or `CANCELLED` (the failed step's reason is the error), or when the url does not answer.
 - Result url: `https://test.<app id>.amplifyapp.com`.
 
@@ -114,7 +114,7 @@ A deploy of release `v1.2.0` to scope `test` of `acme/shop/web` on a connected a
 |---|---|---|
 | `region` | `AWS_REGION`, else `us-east-1` | |
 | `role_arn` | | a role of your own instead of the connected account |
-| `name` | `ap-<org>-<app>-<scope>` | the Amplify app's name without a connected account |
+| `name` | `ap-<org>--<app>--<scope>` | the Amplify app's name without a connected account |
 | `buildspec` | `amplify.yml` | |
 | `health` | `/` | path asked after the deploy; empty skips it |
 | `session_name` | `action-platform` | |

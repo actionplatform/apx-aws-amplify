@@ -112,11 +112,9 @@ class FakeAmplify:
             self.app = True
             return {"app": app}
         if key == "amplify get-branch":
-            if not self.branch:
-                raise DeployError(
-                    "aws amplify failed: An error occurred (NotFoundException)"
-                )
-            return {"branch": branch}
+            raise DeployError(
+                "aws amplify failed: An error occurred (AccessDeniedException) when calling the GetBranch operation"
+            )
         if key == "amplify create-branch":
             self.branch = True
             return {"branch": branch}
@@ -138,7 +136,7 @@ class FakeAmplify:
                 }
             }
         if key == "amplify list-branches":
-            return {"branches": []}
+            return {"branches": [branch] if self.branch else []}
         if key == "iam simulate-principal-policy":
             return {
                 "EvaluationResults": [

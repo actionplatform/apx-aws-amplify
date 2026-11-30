@@ -41,10 +41,6 @@ class Branch:
         return versions.split() if found else []
 
 
-def missing(e: DeployError) -> bool:
-    return "NotFoundException" in str(e)
-
-
 class Hosting:
     def __init__(
         self, region: str, env: dict[str, str] | None, sleep=time.sleep
@@ -92,15 +88,11 @@ class Hosting:
             self.aws("update-app", "--app-id", app.id, "--description", description)
 
     def branch(self, app: App, name: str) -> Branch | None:
-        try:
-            data = self.aws("get-branch", "--app-id", app.id, "--branch-name", name)
-        except DeployError as e:
-            if missing(e):
-                return None
+        for row in self.aws("list-branches", "--app-id", app.id).get("branches") or []:
+            if row.get("branchName") == name:
+                return branch_of(row)
 
-            raise
-
-        return branch_of(data.get("branch") or {})
+        return None
 
     def create_branch(
         self, app: App, name: str, stage: str, tags: dict[str, str]

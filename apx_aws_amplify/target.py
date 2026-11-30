@@ -13,6 +13,7 @@ from pathlib import Path
 from action_platform.abc import DeployTarget
 from action_platform.core.context import Check, Context, DeployResult, Diagnosis
 from action_platform.core.exception import DeployError
+from action_platform.core.language_runtime import RuntimeVersion
 from action_platform.runtime.logging import emit
 from apx_aws_lambda import shell
 from apx_aws_lambda.abc import Access, Health
@@ -29,6 +30,7 @@ from apx_aws_amplify.checks import (
     ToolsCheck,
 )
 from apx_aws_amplify.hosting import App, Branch, Hosting, failure_of, url_of
+from apx_aws_amplify.runtimes import pin, runtimes_of
 from apx_aws_amplify.spec import DEFAULT_REGION, Options, Spec
 
 AWS_HINT = "https://aws.amazon.com/cli/"
@@ -61,6 +63,14 @@ class AmplifyTarget(DeployTarget):
             buildspec=buildspec,
             health=health,
         )
+
+    @classmethod
+    def runtimes(cls, language: str) -> list[RuntimeVersion]:
+        return runtimes_of(language)
+
+    @classmethod
+    def pin_runtime(cls, root: Path, runtime: str) -> list[str]:
+        return pin(root, runtime)
 
     def spec(self, ctx: Context) -> Spec:
         return Spec.of(ctx, self.options)

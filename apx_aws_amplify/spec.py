@@ -1,4 +1,4 @@
-"""What one call is about, resolved once from the target's options and the context: the scope, the Amplify app and branch names, the region and, for a connected account, the app's prefix and deploy role. Nothing here talks to AWS."""
+"""What one call is about, resolved once from the target's options and the context: the scope, the Amplify app and branch names, their labels, the region and, for a connected account, the app's prefix and deploy role. Nothing here talks to AWS."""
 
 from __future__ import annotations
 
@@ -9,12 +9,23 @@ from pathlib import Path
 
 from action_platform.core.context import Context
 from action_platform.core.exception import DeployError
-from action_platform.core.naming import aws_prefix
-from apx_aws_lambda.spec import PREFIX_TAG, Connected, Disk, Files
+from apx_aws_lambda.labels import PREFIX_TAG, Labels
+from apx_aws_lambda.naming import AppRef, Limit, scoped
+from apx_aws_lambda.spec import (
+    Connected,
+    Disk,
+    Files,
+    connected_account,
+    ref_in,
+    repository_in,
+)
+
+__all__ = ["PREFIX_TAG", "Options", "Spec"]
 
 ROLE_ENV = ("AP_AWS_AMPLIFY_ROLE_ARN", "AP_AWS_LAMBDA_ROLE_ARN")
 DEFAULT_REGION = "us-east-1"
 BRANCH = re.compile(r"[^A-Za-z0-9_.\-/]")
+AMPLIFY_LIMITS = (Limit("Amplify app name", 255),)
 
 
 @dataclass(frozen=True)
@@ -38,6 +49,7 @@ class Spec:
     version: str
     options: Options
     connected: Connected | None
+    ref: AppRef | None = None
 
     @classmethod
     def of(cls, ctx: Context, options: Options) -> Spec:
@@ -48,6 +60,7 @@ class Spec:
             version=ctx.next_version,
             options=options,
             connected=_connected(ctx, options),
+            ref=ref_in(ctx, options.app),
         )
 
     @property
@@ -60,9 +73,15 @@ class Spec:
 
     @property
     def app_name(self) -> str:
-        """The Amplify app: the app's prefix in a connected account, else `name` or the repository's directory."""
+        """The Amplify app: `ap-<org>-<app>-<scope>` in a connected account, or the app's old prefix an app made before keeps, else `name`."""
         if self.connected:
-            return self.connected.prefix
+            naming = self.connected.naming
+
+            return (
+                naming.value
+                if naming.legacy
+                else scoped(naming, self.scope, AMPLIFY_LIMITS)
+            )
 
         if self.options.name:
             return self.options.name
@@ -81,8 +100,23 @@ class Spec:
         return "PRODUCTION" if self.scope == "prod" else "DEVELOPMENT"
 
     @property
+    def labels(self) -> Labels:
+        return Labels(
+            ref=self.ref,
+            name=self.app_name,
+            scope=self.scope,
+            release=self.version,
+            repository=repository_in(self.context),
+            prefix=self.connected.prefix if self.connected else "",
+        )
+
+    @property
     def tags(self) -> dict[str, str]:
-        return {PREFIX_TAG: self.connected.prefix} if self.connected else {}
+        """The labels for a deploy the platform names; none for an app named under `[deploy]` alone."""
+        if not self.ref and not self.connected:
+            return {}
+
+        return self.labels.tags
 
 
 def _connected(ctx: Context, options: Options) -> Connected | None:
@@ -99,18 +133,4 @@ def _connected(ctx: Context, options: Options) -> Connected | None:
         "",
     )
 
-    if not role:
-        return None
-
-    if re.fullmatch(r"\d{12}", role):
-        role = f"arn:aws:iam::{role}:role/action-platform/ActionPlatformDeploy"
-
-    app = options.app or ctx.env.get("AP_APP") or os.environ.get("AP_APP", "")
-    parts = app.strip("/").split("/")
-
-    if len(parts) != 3 or not all(parts):
-        raise DeployError(
-            f"the organization's AWS account is connected, but the app is not known as <org>/<project>/<app> (got {app!r}): deploy from the platform"
-        )
-
-    return Connected(role=role, prefix=aws_prefix(*parts))
+    return connected_account(ctx, role, options.app) if role else None

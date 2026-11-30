@@ -7,6 +7,7 @@ The platform builds the release itself and publishes it as an Amplify manual dep
 ## Contents
 
 - [What it does](#what-it-does)
+- [Runtime](#runtime)
 - [Install](#install)
 - [Connect the AWS account](#connect-the-aws-account)
 - [The repository](#the-repository)
@@ -26,6 +27,10 @@ The platform builds the release itself and publishes it as an Amplify manual dep
 | publish | `CreateDeployment`, the zip uploaded to the url Amplify returns, `StartDeployment` |
 | verify | the job is followed until it is `SUCCEED`, then `https://<scope>.<app id>.amplifyapp.com` + `health` has to answer 2xx (retried for a minute) |
 | record | the branch's description is its own line, then the last 10 versions deployed there, newest first; rollback reads them |
+
+## Runtime
+
+The Node versions aws/amplify accepts as `[project] runtime` in platform.toml are `nodejs22.x`, `nodejs24.x` and `nodejs26.x`, each with its end of life (`AmplifyTarget.runtimes`); the platform offers them in the app's Settings › Runtime and checks the setting against the version `.nvmrc` or `engines.node` declares. Changing it rewrites amplify.yml's `nvm use` to the version's major (`pin_runtime`).
 
 ## Install
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.0 — 2026-11-30
+
+### Features
+- **diagnose:** report the resources deleting the scope removes (#19)
+
+### Build
+- require apx-aws-lambda 3.0.0 for collision-free names (#18) (#21)
+
 ## v1.3.0 — 2026-11-30
 
 ### Features
